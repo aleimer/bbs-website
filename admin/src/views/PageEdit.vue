@@ -88,6 +88,12 @@ const metaLen = computed(() => form.value?.meta_description.length ?? 0);
         </label>
 
         <RichEditor v-if="!isLink" v-model="form.body" label="Inhalt" :error="errors.body" />
+        <p v-if="current?.listing === 'projects'" class="listing-hint">
+          Unter diesem Text erscheinen automatisch die <RouterLink to="/referenzen">Referenzen</RouterLink> als Karten.
+        </p>
+        <p v-else-if="current?.listing === 'contact'" class="listing-hint">
+          Unter diesem Text erscheinen automatisch die <RouterLink to="/kontakt">Standorte</RouterLink> und das Kontaktformular.
+        </p>
       </div>
 
       <aside class="edit__side">
@@ -139,11 +145,12 @@ const metaLen = computed(() => form.value?.meta_description.length ?? 0);
 
         <div v-if="id" class="card">
           <RouterLink :to="`/seiten/neu?parent=${id}`" class="btn btn--block">+ Unterseite anlegen</RouterLink>
-          <button type="button" class="btn btn--danger btn--block" :disabled="children.length > 0"
+          <button type="button" class="btn btn--danger btn--block" :disabled="children.length > 0 || !!current?.listing"
                   :title="children.length ? 'Zuerst die Unterseiten löschen oder verschieben' : ''" @click="remove">
             Seite löschen
           </button>
           <small v-if="children.length" class="hint">Hat {{ children.length }} Unterseite(n) – kann nicht gelöscht werden.</small>
+          <small v-else-if="current?.listing" class="hint">Wird in den Einstellungen für Referenzen bzw. Kontakt verwendet – kann nicht gelöscht werden.</small>
         </div>
       </aside>
     </div>

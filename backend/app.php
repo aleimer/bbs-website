@@ -12,12 +12,14 @@ declare(strict_types=1);
 
 use Bbs\Auth;
 use Bbs\Db;
-use Bbs\Events;
+use Bbs\Contact;
 use Bbs\Generator;
 use Bbs\HttpError;
+use Bbs\Locations;
 use Bbs\Media;
 use Bbs\News;
 use Bbs\Pages;
+use Bbs\Projects;
 use Bbs\Settings;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -136,14 +138,37 @@ $app->group('', function (RouteCollectorProxy $r): void {
         return published($s);
     });
 
-    // Events
-    $r->get('/events', fn(Request $q, Response $s) => json($s, Events::list()));
-    $r->get('/events/{id:\d+}', fn(Request $q, Response $s, array $a) => json($s, Events::get((int) $a['id'])));
-    $r->post('/events', fn(Request $q, Response $s) => published($s, Events::save(null, body($q)), 201));
-    $r->put('/events/{id:\d+}', fn(Request $q, Response $s, array $a) => published($s, Events::save((int) $a['id'], body($q))));
-    $r->delete('/events/{id:\d+}', function (Request $q, Response $s, array $a): Response {
-        Events::delete((int) $a['id']);
+    // References
+    $r->get('/projects', fn(Request $q, Response $s) => json($s, Projects::list()));
+    $r->get('/projects/{id:\d+}', fn(Request $q, Response $s, array $a) => json($s, Projects::get((int) $a['id'])));
+    $r->post('/projects', fn(Request $q, Response $s) => published($s, Projects::save(null, body($q)), 201));
+    $r->put('/projects/{id:\d+}', fn(Request $q, Response $s, array $a) => published($s, Projects::save((int) $a['id'], body($q))));
+    $r->delete('/projects/{id:\d+}', function (Request $q, Response $s, array $a): Response {
+        Projects::delete((int) $a['id']);
         return published($s);
+    });
+    $r->put('/projects-order', function (Request $q, Response $s): Response {
+        Db::reorder('projects', (array) (body($q)['ids'] ?? []));
+        return published($s, Projects::list());
+    });
+
+    // Contact: locations and received messages
+    $r->get('/locations', fn(Request $q, Response $s) => json($s, Locations::list()));
+    $r->get('/locations/{id:\d+}', fn(Request $q, Response $s, array $a) => json($s, Locations::get((int) $a['id'])));
+    $r->post('/locations', fn(Request $q, Response $s) => published($s, Locations::save(null, body($q)), 201));
+    $r->put('/locations/{id:\d+}', fn(Request $q, Response $s, array $a) => published($s, Locations::save((int) $a['id'], body($q))));
+    $r->delete('/locations/{id:\d+}', function (Request $q, Response $s, array $a): Response {
+        Locations::delete((int) $a['id']);
+        return published($s);
+    });
+    $r->put('/locations-order', function (Request $q, Response $s): Response {
+        Db::reorder('locations', (array) (body($q)['ids'] ?? []));
+        return published($s, Locations::list());
+    });
+    $r->get('/messages', fn(Request $q, Response $s) => json($s, Contact::list()));
+    $r->delete('/messages/{id:\d+}', function (Request $q, Response $s, array $a): Response {
+        Contact::delete((int) $a['id']);
+        return json($s, ['ok' => true]);
     });
 
     // Media
@@ -164,7 +189,7 @@ $app->group('', function (RouteCollectorProxy $r): void {
     });
 
     // Settings (only these keys can be edited)
-    $keys = ['site_name', 'home_intro', 'home_description', 'home_image'];
+    $keys = ['site_name', 'home_intro', 'home_description', 'home_image', 'projects_page', 'contact_page', 'contact_email', 'mail_from'];
     $r->get('/settings', function (Request $q, Response $s) use ($keys): Response {
         return json($s, array_combine($keys, array_map(fn(string $k): string => Settings::get($k), $keys)));
     });
@@ -175,7 +200,24 @@ $app->group('', function (RouteCollectorProxy $r): void {
             'home_intro'       => $in->html('home_intro', true),
             'home_description' => $in->str('home_description', 300),
             'home_image'       => $in->upload('home_image'),
+            'projects_page'    => $in->str('projects_page', 12),
+            'contact_page'     => $in->str('contact_page', 12),
+            'contact_email'    => $in->str('contact_email', 200),
+            'mail_from'        => $in->str('mail_from', 200),
         ];
+        foreach (['projects_page', 'contact_page'] as $k) {
+            if ($values[$k] !== '' && Db::one("SELECT id FROM pages WHERE id = ? AND COALESCE(link_url, '') = ''", [(int) $values[$k]]) === null) {
+                $in->error($k, 'Bitte eine vorhandene Seite wählen.');
+            }
+        }
+        if ($values['projects_page'] !== '' && $values['projects_page'] === $values['contact_page']) {
+            $in->error('contact_page', 'Referenzen und Kontakt brauchen zwei verschiedene Seiten.');
+        }
+        foreach (['contact_email', 'mail_from'] as $k) {
+            if ($values[$k] !== '' && filter_var($values[$k], FILTER_VALIDATE_EMAIL) === false) {
+                $in->error($k, 'Bitte eine gültige E-Mail-Adresse angeben.');
+            }
+        }
         $in->check();
         foreach ($values as $k => $v) {
             Settings::set($k, $v);

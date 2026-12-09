@@ -8,7 +8,9 @@ onMounted(checkSession);
 const nav = [
   { to: '/seiten', label: 'Seiten & Menü' },
   { to: '/aktuelles', label: 'Aktuelles' },
-  { to: '/termine', label: 'Termine' },
+  { to: '/referenzen', label: 'Referenzen' },
+  { to: '/kontakt', label: 'Kontakt' },
+  { to: '/nachrichten', label: 'Nachrichten' },
   { to: '/medien', label: 'Medien' },
   { to: '/einstellungen', label: 'Einstellungen' },
 ];

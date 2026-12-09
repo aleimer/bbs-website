@@ -66,4 +66,35 @@ final class Db
         $stmt->execute($params);
         return $stmt->rowCount();
     }
+
+    /**
+     * Saves a manual order: $ids must contain every id of the table exactly once.
+     *
+     * @param 'projects'|'locations' $table
+     */
+    public static function reorder(string $table, array $ids): void
+    {
+        if (!in_array($table, ['projects', 'locations'], true)) {
+            throw new \InvalidArgumentException("Table $table cannot be reordered");
+        }
+        $ids = array_map('intval', $ids);
+        $existing = array_map('intval', array_column(self::all("SELECT id FROM $table"), 'id'));
+        $a = $ids;
+        sort($a);
+        sort($existing);
+        if ($a !== $existing) {
+            throw new HttpError(409, 'Die Liste hat sich zwischenzeitlich geändert. Bitte neu laden.');
+        }
+        $pdo = self::pdo();
+        $pdo->beginTransaction();
+        try {
+            foreach ($ids as $i => $id) {
+                self::run("UPDATE $table SET sort = ? WHERE id = ?", [($i + 1) * 10, $id]);
+            }
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
 }

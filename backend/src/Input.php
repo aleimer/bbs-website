@@ -15,6 +15,10 @@ final class Input
     {
         $v = $this->data[$key] ?? '';
         $v = is_scalar($v) ? trim((string) $v) : '';
+        if (!mb_check_encoding($v, 'UTF-8')) {
+            $this->errors[$key] = 'Ungültige Zeichen (Text bitte erneut eingeben).';
+            return '';
+        }
         $v = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $v);
         if ($required && $v === '') {
             $this->errors[$key] = "$label ist ein Pflichtfeld.";

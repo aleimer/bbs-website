@@ -8,13 +8,18 @@ final class Pages
 {
     private const LIST_COLUMNS = 'id, parent_id, sort, slug, title, menu_title, menu, link_url, published, updated_at';
 
+    /** Top-level slugs pages may not use (generated sections and technical folders). */
+    private const RESERVED_TOP = [...Generator::SECTION_PATHS, 'admin', 'api', 'uploads', '_astro'];
+
     /** Flat list with each page's URL path (also for unpublished pages). */
     public static function list(): array
     {
         $rows = Db::all('SELECT ' . self::LIST_COLUMNS . ' FROM pages ORDER BY sort, id');
         $byId = array_column($rows, null, 'id');
+        $listing = self::listingPages();
         foreach ($rows as &$r) {
             $r['path'] = self::path((int) $r['id'], $byId);
+            $r['listing'] = $listing[(int) $r['id']] ?? '';
             $r = self::cast($r);
         }
         return $rows;
@@ -23,9 +28,29 @@ final class Pages
     public static function get(int $id): array
     {
         $row = Db::one('SELECT * FROM pages WHERE id = ?', [$id]) ?? throw HttpError::notFound();
-        $byId = array_column(Db::all('SELECT id, parent_id, slug FROM pages'), null, 'id');
-        $row['path'] = self::path($id, $byId);
+        $row['path'] = self::pathOf($id);
+        $row['listing'] = self::listingPages()[$id] ?? '';
         return self::cast($row);
+    }
+
+    /**
+     * Pages that automatically show a list below their text.
+     *
+     * @return array<int, 'projects'|'contact'>
+     */
+    private static function listingPages(): array
+    {
+        return array_filter([
+            (int) Projects::pageId() => 'projects',
+            (int) Locations::pageId() => 'contact',
+        ], static fn($v, $k) => $k > 0, ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** URL path of a page, e.g. /bbs-institut/forschung/ */
+    public static function pathOf(int $id): string
+    {
+        $byId = array_column(Db::all('SELECT id, parent_id, slug FROM pages'), null, 'id');
+        return self::path($id, $byId);
     }
 
     public static function save(?int $id, array $data): array
@@ -58,8 +83,11 @@ final class Pages
         } else {
             $parentId = ($p = Db::one('SELECT parent_id FROM pages WHERE id = ?', [$id])['parent_id']) === null ? null : (int) $p;
         }
-        if ($parentId === null && $row['link_url'] === '' && in_array($row['slug'], [...Generator::SECTION_PATHS, 'admin', 'uploads', '_astro'], true)) {
+        if ($parentId === null && $row['link_url'] === '' && in_array($row['slug'], self::RESERVED_TOP, true)) {
             $in->error('slug', 'Diese Adresse ist für die Website reserviert.');
+        }
+        if ($parentId !== null && $parentId === Projects::pageId() && Projects::slugTaken($row['slug'])) {
+            $in->error('slug', 'Eine Referenz verwendet diese Adresse schon.');
         }
         $dupe = Db::one('SELECT id FROM pages WHERE slug = ? AND parent_id IS ? AND id IS NOT ?', [$row['slug'], $parentId, $id]);
         if ($dupe !== null) {
@@ -88,6 +116,9 @@ final class Pages
         self::get($id);
         if (Db::one('SELECT id FROM pages WHERE parent_id = ? LIMIT 1', [$id]) !== null) {
             throw new HttpError(409, 'Die Seite hat Unterseiten. Bitte diese zuerst löschen oder verschieben.');
+        }
+        if ($id === Projects::pageId() || $id === Locations::pageId()) {
+            throw new HttpError(409, 'Auf dieser Seite werden Referenzen bzw. Standorte angezeigt. Bitte zuerst in den Einstellungen eine andere Seite wählen.');
         }
         Db::run('DELETE FROM pages WHERE id = ?', [$id]);
     }
@@ -128,12 +159,16 @@ final class Pages
         $rows = array_column(Db::all('SELECT id, slug, link_url FROM pages'), null, 'id');
         $slugs = array_column($rows, 'slug', 'id');
         $taken = [];
+        $projectsPage = Projects::pageId();
         foreach ($parent as $id => $p) {
+            if ($p !== null && $p === $projectsPage && Projects::slugTaken($slugs[$id])) {
+                throw new HttpError(409, "Eine Referenz verwendet schon die Adresse „{$slugs[$id]}“.");
+            }
             $key = ($p ?? 0) . '/' . $slugs[$id];
             if (isset($taken[$key])) {
                 throw new HttpError(409, "Unter dieser Seite gibt es schon eine Seite mit der Adresse „{$slugs[$id]}“.");
             }
-            if ($p === null && (string) $rows[$id]['link_url'] === '' && in_array($slugs[$id], Generator::SECTION_PATHS, true)) {
+            if ($p === null && (string) $rows[$id]['link_url'] === '' && in_array($slugs[$id], self::RESERVED_TOP, true)) {
                 throw new HttpError(409, "Die Adresse „{$slugs[$id]}“ ist auf oberster Ebene reserviert.");
             }
             $taken[$key] = true;

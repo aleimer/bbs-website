@@ -14,10 +14,10 @@ namespace Bbs;
 final class Generator
 {
     /** URL prefixes the generator must never write to or delete. */
-    private const RESERVED = ['admin', '_astro', 'uploads', 'favicon.svg', '.htaccess'];
+    private const RESERVED = ['admin', 'api', '_astro', 'uploads', 'favicon.svg', '.htaccess'];
 
     /** URL paths used by generated sections; page slugs on top level must not use them. */
-    public const SECTION_PATHS = ['aktuelles', 'veranstaltungen'];
+    public const SECTION_PATHS = ['aktuelles'];
 
     /** @var array<int, array<string, mixed>> published pages by id */
     private array $pages = [];
@@ -30,6 +30,13 @@ final class Generator
     /** @var list<string> URLs for the sitemap */
     private array $sitemap = [];
     private string $siteUrl = '';
+    private ?int $projectsPage = null;
+    private ?int $contactPage = null;
+    /** @var list<array<string, mixed>> */
+    private array $projects = [];
+    /** @var list<array<string, mixed>> */
+    private array $locations = [];
+    private ?string $footerContact = null;
 
     /** @return array{files: int, removed: int, ms: int} */
     public static function rebuild(): array
@@ -52,18 +59,22 @@ final class Generator
         $start = hrtime(true);
         $this->siteUrl = rtrim(Settings::get('site_url', 'https://www.bbs-international.com'), '/');
         $this->loadPages();
+        $this->projectsPage = $this->publishedPage(Projects::pageId());
+        $this->contactPage = $this->publishedPage(Locations::pageId());
+        $this->projects = Db::all('SELECT * FROM projects WHERE published = 1 ORDER BY sort, id');
+        $this->locations = Db::all('SELECT * FROM locations WHERE published = 1 ORDER BY sort, id');
 
         $news = Db::all('SELECT * FROM news WHERE published = 1 ORDER BY date DESC, id DESC');
-        $events = Db::all('SELECT * FROM events WHERE published = 1 ORDER BY date_start, id');
 
-        $this->writeHome($news, $events);
+        $this->writeHome($news);
         foreach ($this->paths as $id => $path) {
             if (($this->pages[$id]['link_url'] ?? '') === '') {
                 $this->writePage($id);
             }
         }
         $this->writeNews($news);
-        $this->writeEvents($events);
+        $this->writeProjects();
+        $this->writeContactResults();
         $this->writeFile('404.html', Template::render('404', $this->common('/404', 'Seite nicht gefunden', '')));
         $this->writeSitemap();
 
@@ -126,26 +137,177 @@ final class Generator
     private function writePage(int $id): void
     {
         $page = $this->pages[$id];
-        $path = $this->paths[$id];
-        $chain = $this->ancestry($id);
+        $listing = match ($id) {
+            $this->projectsPage => $this->projectList(),
+            $this->contactPage  => $this->contactSection(),
+            default             => '',
+        };
+        $this->writeContent($this->paths[$id], $id, null, $page, $listing);
+    }
 
+    /**
+     * Writes a page with menu, side navigation and breadcrumbs.
+     *
+     * @param int         $menuId page the menu marks as active (the page itself, or the overview of a reference)
+     * @param string|null $leaf   extra last breadcrumb (a reference below its overview page)
+     * @param array       $item   title, body, image, meta_description
+     */
+    private function writeContent(string $path, int $menuId, ?string $leaf, array $item, string $listing = ''): void
+    {
+        $chain = $this->ancestry($menuId);
         $crumbs = Template::render('snippets/crumb', ['url' => '/', 'label' => 'Startseite']);
         foreach ($chain as $ancestorId) {
-            $crumbs .= $ancestorId === $id
-                ? Template::render('snippets/crumb-current', ['label' => $this->label($id)])
+            $crumbs .= $ancestorId === $menuId && $leaf === null
+                ? Template::render('snippets/crumb-current', ['label' => $this->label($ancestorId)])
                 : Template::render('snippets/crumb', ['url' => $this->url($ancestorId), 'label' => $this->label($ancestorId)]);
         }
+        if ($leaf !== null) {
+            $crumbs .= Template::render('snippets/crumb-current', ['label' => $leaf]);
+        }
 
-        $data = $this->common($path, (string) $page['title'], (string) ($page['meta_description'] ?: Text::excerpt((string) $page['body'])), $id);
+        $description = (string) (($item['meta_description'] ?? '') ?: (($item['teaser'] ?? '') ?: Text::excerpt((string) $item['body'])));
+        $data = $this->common($path, (string) $item['title'], $description, $menuId);
         $data += [
-            'title'       => $page['title'],
-            'body'        => $page['body'],
+            'title'       => $item['title'],
+            'body'        => $item['body'],
+            'listing'     => $listing,
             'breadcrumbs' => Template::render('snippets/crumbs', ['items' => $crumbs]),
-            'subnav'      => $this->sectionNav($chain[0], $id),
-            'image'       => $this->image((string) $page['image'], 'page-image', (string) $page['title']),
+            'subnav'      => $this->sectionNav($chain[0], $menuId),
+            'image'       => $this->image((string) $item['image'], 'page-image', (string) $item['title']),
         ];
         $this->writeFile(ltrim($path, '/') . 'index.html', Template::render('page', $data));
         $this->sitemap[] = $path;
+    }
+
+    /** Id if the page exists and is online (its whole branch published), else null. */
+    private function publishedPage(?int $id): ?int
+    {
+        return $id !== null && isset($this->paths[$id]) && ($this->pages[$id]['link_url'] ?? '') === '' ? $id : null;
+    }
+
+    // -------------------------------------------------------------- references
+
+    private function projectList(): string
+    {
+        $base = $this->paths[(int) $this->projectsPage];
+        $cards = Template::each('snippets/project-card', array_map(fn(array $p): array => [
+            'url'    => $base . $p['slug'] . '/',
+            'title'  => $p['title'],
+            'teaser' => $p['teaser'] !== '' ? $p['teaser'] : Text::excerpt((string) $p['body'], 160),
+            'image'  => $this->image((string) $p['image'], 'card__image', ''),
+        ], $this->projects));
+        return $cards === '' ? '' : Template::render('snippets/project-list', ['items' => $cards]);
+    }
+
+    private function writeProjects(): void
+    {
+        if ($this->projectsPage === null) {
+            return;
+        }
+        $base = $this->paths[$this->projectsPage];
+        foreach ($this->projects as $p) {
+            $path = $base . $p['slug'] . '/';
+            if (isset($this->written[ltrim($path, '/') . 'index.html'])) {
+                continue; // a page with the same address wins (the admin prevents this anyway)
+            }
+            $this->writeContent($path, $this->projectsPage, (string) $p['title'], $p);
+        }
+    }
+
+    // ----------------------------------------------------------------- contact
+
+    /** Locations and the contact form, shown below the text of the contact page. */
+    private function contactSection(): string
+    {
+        $locations = '';
+        foreach ($this->locations as $l) {
+            $lines = '';
+            if ($l['phone'] !== '') {
+                $lines .= $this->locationLine('Telefon', $this->link('tel:' . preg_replace('~[^0-9+]~', '', (string) $l['phone']), (string) $l['phone']));
+            }
+            if ($l['fax'] !== '') {
+                $lines .= $this->locationLine('Fax', Template::e((string) $l['fax']));
+            }
+            if ($l['email'] !== '') {
+                $lines .= $this->locationLine('E-Mail', $this->link('mailto:' . $l['email'], (string) $l['email']));
+            }
+            $locations .= Template::render('snippets/location', [
+                'name'    => $l['name'],
+                'person'  => $l['person'],
+                'address' => nl2br(Template::e((string) $l['address']), false),
+                'lines'   => $lines,
+                'note'    => nl2br(Template::e((string) $l['note']), false),
+            ]);
+        }
+        return Template::render('snippets/contact', [
+            'locations'   => $locations,
+            'privacy_url' => $this->privacyUrl(),
+        ]);
+    }
+
+    private function locationLine(string $label, string $valueHtml): string
+    {
+        return Template::render('snippets/location-line', ['label' => $label, 'value' => $valueHtml]);
+    }
+
+    private function link(string $url, string $label): string
+    {
+        return Template::render('snippets/link', ['url' => $url, 'label' => $label]);
+    }
+
+    private function privacyUrl(): string
+    {
+        foreach ($this->children[0] ?? [] as $id) {
+            if ($this->pages[$id]['slug'] === 'datenschutz') {
+                return $this->paths[$id];
+            }
+        }
+        return '/datenschutz/';
+    }
+
+    /**
+     * Result pages for the contact form when JavaScript is off: the form then
+     * posts normally and /api/kontakt redirects here. Not in the sitemap.
+     */
+    private function writeContactResults(): void
+    {
+        if ($this->contactPage === null) {
+            return;
+        }
+        $base = $this->paths[$this->contactPage];
+        foreach (Contact::RESULT_PAGES as $slug => [$title, $text]) {
+            $relative = ltrim($base, '/') . $slug . '/index.html';
+            if (isset($this->written[$relative])) {
+                continue;
+            }
+            $data = ['robots' => 'noindex, follow'] + $this->common($base . $slug . '/', $title, '', $this->contactPage);
+            $data += [
+                'title'       => $title,
+                'body'        => Template::render('snippets/notice', ['text' => $text, 'url' => $base]),
+                'listing'     => '',
+                'image'       => '',
+                'breadcrumbs' => '',
+                'subnav'      => $this->sectionNav($this->ancestry($this->contactPage)[0], $this->contactPage),
+            ];
+            $this->writeFile($relative, Template::render('page', $data));
+        }
+    }
+
+    private function footerContact(): string
+    {
+        $l = $this->locations[0] ?? null;
+        if ($l === null) {
+            return '';
+        }
+        $phone = $l['phone'] !== ''
+            ? $this->link('tel:' . preg_replace('~[^0-9+]~', '', (string) $l['phone']), (string) $l['phone'])
+            : '';
+        return Template::render('snippets/footer-contact', [
+            'name'    => $l['name'],
+            'address' => nl2br(Template::e((string) $l['address']), false),
+            'phone'   => $phone,
+            'more'    => $this->contactPage !== null ? $this->link($this->paths[$this->contactPage], 'Kontakt aufnehmen') : '',
+        ]);
     }
 
     // ------------------------------------------------------------------- menus
@@ -218,13 +380,15 @@ final class Generator
             'canonical'        => $this->siteUrl . $path,
             'menu'             => $this->mainMenu($pageId),
             'footer_menu'      => $this->footerMenu(),
+            'footer_contact'   => $this->footerContact ??= $this->footerContact(),
+            'robots'           => 'index, follow',
             'year'             => date('Y'),
         ];
     }
 
     // -------------------------------------------------------------------- home
 
-    private function writeHome(array $news, array $events): void
+    private function writeHome(array $news): void
     {
         $sections = [];
         foreach ($this->children[0] ?? [] as $id) {
@@ -238,15 +402,12 @@ final class Generator
                 ];
             }
         }
-        $upcoming = array_values(array_filter($events, fn(array $e): bool => $this->isUpcoming($e)));
-
         $data = $this->common('/', '', Settings::get('home_description'));
         $data += [
             'intro'           => Settings::get('home_intro'),
             'hero_image'      => $this->image(Settings::get('home_image'), 'hero__image', ''),
             'sections'        => Template::each('snippets/section-card', $sections),
             'latest_news'     => $this->newsCards(array_slice($news, 0, 3)) ?: $this->empty('Derzeit keine Meldungen.'),
-            'upcoming_events' => $this->eventItems(array_slice($upcoming, 0, 4)) ?: $this->empty('Derzeit keine Termine.'),
         ];
         $this->writeFile('index.html', Template::render('home', $data));
         $this->sitemap[] = '/';
@@ -290,42 +451,6 @@ final class Generator
                 ? Template::render('snippets/image', ['class' => 'news-card__image', 'src' => $n['image'], 'alt' => ''])
                 : '',
         ], $news));
-    }
-
-    // ------------------------------------------------------------------ events
-
-    private function writeEvents(array $events): void
-    {
-        $upcoming = array_values(array_filter($events, fn(array $e): bool => $this->isUpcoming($e)));
-        $past = array_reverse(array_values(array_filter($events, fn(array $e): bool => !$this->isUpcoming($e))));
-
-        $data = $this->common('/veranstaltungen/', 'Veranstaltungen', 'Vorträge, Konferenzen und Termine');
-        $data['upcoming'] = $this->eventItems($upcoming) ?: $this->empty('Derzeit keine kommenden Termine.');
-        $data['past'] = $this->eventItems($past) ?: $this->empty('Keine vergangenen Termine.');
-        $this->writeFile('veranstaltungen/index.html', Template::render('events', $data));
-        $this->sitemap[] = '/veranstaltungen/';
-    }
-
-    /**
-     * "Upcoming" is evaluated when the pages are generated. The generator also
-     * runs daily via cron (bin/rebuild.php), so past events move automatically.
-     */
-    private function isUpcoming(array $e): bool
-    {
-        return ($e['date_end'] ?: $e['date_start']) >= date('Y-m-d');
-    }
-
-    private function eventItems(array $events): string
-    {
-        return Template::each('snippets/event-item', array_map(static fn(array $e): array => [
-            'date'        => Text::dateRange((string) $e['date_start'], $e['date_end']),
-            'date_iso'    => $e['date_start'],
-            'title'       => $e['url'] !== ''
-                ? Template::render('snippets/link', ['url' => $e['url'], 'label' => $e['title']])
-                : Template::e((string) $e['title']),
-            'location'    => $e['location'],
-            'description' => $e['description'],
-        ], $events));
     }
 
     private function image(string $src, string $class, string $alt): string

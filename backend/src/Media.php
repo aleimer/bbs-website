@@ -149,8 +149,8 @@ final class Media
         foreach (Db::all("SELECT title FROM news WHERE body LIKE ? ESCAPE '\\' OR image LIKE ? ESCAPE '\\' OR teaser LIKE ? ESCAPE '\\'", [$like, $like, $like]) as $r) {
             $out[] = 'Meldung: ' . $r['title'];
         }
-        foreach (Db::all("SELECT title FROM events WHERE description LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\'", [$like, $like]) as $r) {
-            $out[] = 'Termin: ' . $r['title'];
+        foreach (Db::all("SELECT title FROM projects WHERE body LIKE ? ESCAPE '\\' OR image LIKE ? ESCAPE '\\' OR teaser LIKE ? ESCAPE '\\'", [$like, $like, $like]) as $r) {
+            $out[] = 'Referenz: ' . $r['title'];
         }
         foreach (Db::all("SELECT key FROM settings WHERE value LIKE ? ESCAPE '\\'", [$like]) as $r) {
             $out[] = 'Einstellung: ' . $r['key'];

@@ -22,6 +22,11 @@ RUN sed -ri "s/^Listen 80$/Listen 8080/" /etc/apache2/ports.conf \
  && sed -ri "s/<VirtualHost \*:80>/<VirtualHost *:8080>/" /etc/apache2/sites-available/000-default.conf \
  && chown -R www-data:www-data /var/run/apache2 /var/lock/apache2 /var/log/apache2 /var/www
 
+# Local mail: PHP mail() hands messages to Mailpit (see compose.yaml, web UI on
+# http://localhost:8025). On IONOS mail() uses the hosting's own sendmail instead.
+COPY --from=axllent/mailpit:v1.34 /mailpit /usr/local/bin/mailpit
+RUN printf 'sendmail_path = "/usr/local/bin/mailpit sendmail --smtp-addr mailpit:1025"\n' > /usr/local/etc/php/conf.d/mail.ini
+
 # Upload limits similar to IONOS (64 MB)
 RUN printf "upload_max_filesize=64M\npost_max_size=70M\nmemory_limit=256M\n" > /usr/local/etc/php/conf.d/uploads.ini
 

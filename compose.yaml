@@ -7,6 +7,12 @@ services:
     volumes:
       - .:/var/www/site
 
+  # Catches all mail sent locally (contact form). Inbox: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34
+    ports:
+      - "8025:8025"
+
   # Tooling only (Node). Usage:
   #   docker compose run --rm node npm run build                  # website templates (frontend/)
   #   docker compose run --rm -w /app/admin node npm run build    # admin app (admin/)

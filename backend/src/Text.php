@@ -16,6 +16,8 @@ final class Text
     /** Plain-text excerpt of HTML, e.g. for meta descriptions. */
     public static function excerpt(string $html, int $length = 160): string
     {
+        // Block ends and line breaks become spaces, so "…2020</p><p>Gewinner" doesn't glue words together.
+        $html = (string) preg_replace('~<br\s*/?>|</(?:p|h[1-6]|li|td|th|div|blockquote)>~i', ' ', $html);
         $text = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
         if (mb_strlen($text) <= $length) {
             return $text;

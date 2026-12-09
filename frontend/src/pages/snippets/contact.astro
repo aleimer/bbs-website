@@ -1,0 +1,42 @@
+---
+import V from '../../components/V.astro';
+---
+<div class="contact">
+  <h2 class="visually-hidden">Standorte</h2>
+  <div class="location-grid"><V k="locations" raw /></div>
+
+  <form class="contact-form" id="kontaktformular" method="post" action="/api/kontakt" data-contact-form>
+    <h2>Nachricht senden</h2>
+    <div class="contact-form__row">
+      <label class="form-field">
+        <span>Name *</span>
+        <input name="name" required maxlength="200" autocomplete="name" />
+      </label>
+      <label class="form-field">
+        <span>E-Mail *</span>
+        <input name="email" type="email" required maxlength="200" autocomplete="email" />
+      </label>
+      <label class="form-field">
+        <span>Telefon</span>
+        <input name="phone" type="tel" maxlength="60" autocomplete="tel" />
+      </label>
+    </div>
+    <label class="form-field">
+      <span>Nachricht *</span>
+      <textarea name="message" rows="7" required maxlength="5000"></textarea>
+    </label>
+    <!-- Honeypot: hidden from people, bots fill it in. -->
+    <div class="contact-form__hp" aria-hidden="true">
+      <label>Website <input name="website" tabindex="-1" autocomplete="off" /></label>
+    </div>
+    <label class="form-check">
+      <input type="checkbox" name="consent" value="1" required />
+      <span>Ich bin damit einverstanden, dass meine Angaben zur Beantwortung meiner Anfrage verarbeitet und gespeichert werden.
+        Mehr dazu in der <a href="{{privacy_url}}">Datenschutzerklärung</a>. *</span>
+    </label>
+    <div class="contact-form__foot">
+      <button class="button" type="submit">Nachricht senden</button>
+      <p class="contact-form__status" role="status" aria-live="polite"></p>
+    </div>
+  </form>
+</div>

@@ -16,6 +16,7 @@ public/*
 public/admin/*
 !public/admin/.htaccess
 !public/admin/api/
+!public/api/
 !public/uploads/
 public/uploads/*
 !public/uploads/.htaccess

@@ -4,6 +4,10 @@ import { onBeforeRouteLeave } from 'vue-router';
 import RichEditor from '../components/RichEditor.vue';
 import ImageField from '../components/ImageField.vue';
 import { get, notify, notifySaved, onLogin, put } from '../api.js';
+import { loadPages, pageOptions, pages } from '../stores.js';
+
+if (!pages.loaded) loadPages();
+const pageChoices = computed(() => pageOptions(pages.list).filter((o) => !o.link));
 
 const form = ref(null);
 const snapshot = ref('');
@@ -60,6 +64,38 @@ async function save() {
       <aside class="edit__side">
         <div class="card">
           <ImageField v-model="form.home_image" label="Bild auf der Startseite" :error="errors.home_image" />
+        </div>
+        <div class="card">
+          <h2 class="card__title">Referenzen &amp; Kontakt</h2>
+          <label class="field">
+            <span>Referenzen erscheinen auf</span>
+            <select v-model="form.projects_page">
+              <option value="">– keine Seite –</option>
+              <option v-for="o in pageChoices" :key="o.id" :value="String(o.id)">{{ o.label }}</option>
+            </select>
+            <small v-if="errors.projects_page" class="error">{{ errors.projects_page }}</small>
+            <small v-else class="hint">Unter dem Text dieser Seite stehen die Referenz-Karten, jede Referenz bekommt eine Adresse darunter.</small>
+          </label>
+          <label class="field">
+            <span>Standorte &amp; Formular erscheinen auf</span>
+            <select v-model="form.contact_page">
+              <option value="">– keine Seite –</option>
+              <option v-for="o in pageChoices" :key="o.id" :value="String(o.id)">{{ o.label }}</option>
+            </select>
+            <small v-if="errors.contact_page" class="error">{{ errors.contact_page }}</small>
+          </label>
+          <label class="field">
+            <span>Formular-Nachrichten senden an</span>
+            <input v-model="form.contact_email" type="email" maxlength="200" placeholder="info@…">
+            <small v-if="errors.contact_email" class="error">{{ errors.contact_email }}</small>
+            <small v-else class="hint">Leer = Nachrichten nur im Admin unter „Nachrichten“.</small>
+          </label>
+          <label class="field">
+            <span>Absender der E-Mails</span>
+            <input v-model="form.mail_from" type="email" maxlength="200" placeholder="noreply@bbs-international.com">
+            <small v-if="errors.mail_from" class="error">{{ errors.mail_from }}</small>
+            <small v-else class="hint">Muss eine Adresse der eigenen Domain sein, sonst landen die Mails im Spam.</small>
+          </label>
         </div>
         <div class="card">
           <label class="field">

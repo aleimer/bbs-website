@@ -132,6 +132,8 @@ function onDrop(e) {
         <span class="tree__badges">
           <span v-if="!n.published" class="badge">Entwurf</span>
           <span v-if="n.link_url" class="badge" :title="n.link_url">Link</span>
+          <span v-if="n.listing === 'projects'" class="badge badge--info" title="Zeigt automatisch die Referenzen">Referenzen</span>
+          <span v-if="n.listing === 'contact'" class="badge badge--info" title="Zeigt automatisch Standorte und Kontaktformular">Kontakt</span>
           <span v-if="n.menu === 'footer'" class="badge">Fußzeile</span>
           <span v-else-if="n.menu === 'none'" class="badge" title="Nicht im Menü">verborgen</span>
         </span>

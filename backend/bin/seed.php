@@ -61,7 +61,6 @@ foreach ($tree as [$title, $teaser, $children]) {
     }
     if ($title === 'Referenzen') {
         $add(null, $sort += 10, 'Aktuelles', 'main', '/aktuelles/');
-        $add(null, $sort += 10, 'Veranstaltungen', 'main', '/veranstaltungen/');
     }
 }
 $add(null, 900, 'Impressum', 'footer');
@@ -76,9 +75,14 @@ foreach ([
     $news->execute([substr($date, 0, 7) . '-' . Text::slug($title), $title, $date, $teaser, "<p>$teaser</p>$placeholder"]);
 }
 
-$events = Db::pdo()->prepare('INSERT INTO events (title, date_start, date_end, location, url) VALUES (?, ?, ?, ?, ?)');
-$events->execute(['Beispiel: Bauphysik-Kongress', date('Y-m-d', strtotime('+2 months')), date('Y-m-d', strtotime('+2 months +2 days')), 'Weimar', '']);
-$events->execute(['Beispiel: WTA-Kolloquium', '2021-11-04', null, 'Online', 'https://www.wta.de']);
+$projects = Db::pdo()->prepare('INSERT INTO projects (sort, slug, title, teaser, body) VALUES (?, ?, ?, ?, ?)');
+foreach (['Beispiel: Neubau Rathaus', 'Beispiel: Museum Klimakonzept'] as $i => $title) {
+    $projects->execute([($i + 1) * 10, Text::slug($title), $title, 'Kurzer Teasertext zur Referenz.', $placeholder]);
+}
+Db::run('INSERT INTO locations (sort, name, person, address, phone) VALUES (?, ?, ?, ?, ?)',
+    [10, 'BBS Wolfenbüttel', 'Beispiel Ansprechpartner', "Musterstraße 1\n38300 Wolfenbüttel", '+49 5331 000000']);
+Settings::set('projects_page', (string) Db::one("SELECT id FROM pages WHERE slug = 'projekte'")['id']);
+Settings::set('contact_page', (string) Db::one("SELECT id FROM pages WHERE slug = 'kontakt'")['id']);
 
 Settings::set('site_name', 'BBS');
 Settings::set('site_url', 'https://www.bbs-international.com');

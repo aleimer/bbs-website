@@ -98,3 +98,39 @@ export function useAutoSlug(form, isNew, slugify) {
   });
   return { touched: () => { manual = true; } };
 }
+
+/**
+ * List with manual order (references, locations): load, filter, move up/down.
+ *   const l = useOrderedList({ endpoint: '/projects', order: '/projects-order', pick: (r) => r.items })
+ */
+export function useOrderedList({ endpoint, order, pick = (r) => r }) {
+  const data = ref(null);
+  const items = computed(() => (data.value ? pick(data.value) : null));
+  const busy = ref(false);
+
+  async function load() {
+    try { data.value = await get(endpoint); } catch (e) { notify(e.message, 'error'); }
+  }
+  onMounted(load);
+  onLogin(load);
+
+  async function move(index, delta) {
+    const list = [...items.value];
+    const to = index + delta;
+    if (busy.value || to < 0 || to >= list.length) return;
+    [list[index], list[to]] = [list[to], list[index]];
+    busy.value = true;
+    try {
+      const res = await put(order, { ids: list.map((i) => i.id) });
+      data.value = res.item;
+      notifySaved(res, 'Reihenfolge gespeichert');
+    } catch (e) {
+      notify(e.message, 'error');
+      load();
+    } finally {
+      busy.value = false;
+    }
+  }
+
+  return { data, items, busy, load, move };
+}

@@ -9,6 +9,7 @@ import '../styles/global.css';
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><V k="page_title" /></title>
     <meta name="description" content="{{meta_description}}" />
+    <meta name="robots" content="{{robots}}" />
     <link rel="canonical" href="{{canonical}}" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
@@ -31,8 +32,11 @@ import '../styles/global.css';
 
     <footer class="site-footer">
       <div class="container site-footer__inner">
-        <p>© <V k="year" /> BBS</p>
-        <nav aria-label="Rechtliches"><V k="footer_menu" raw /></nav>
+        <V k="footer_contact" raw />
+        <div class="site-footer__meta">
+          <nav aria-label="Rechtliches"><V k="footer_menu" raw /></nav>
+          <p>© <V k="year" /> BBS</p>
+        </div>
       </div>
     </footer>
 
@@ -44,6 +48,34 @@ import '../styles/global.css';
         toggle.setAttribute('aria-expanded', String(!open));
         nav?.classList.toggle('is-open', !open);
       });
+
+      // Contact form: send without leaving the page (works without JavaScript too).
+      for (const form of document.querySelectorAll<HTMLFormElement>('form[data-contact-form]')) {
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const status = form.querySelector('.contact-form__status')!;
+          const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+          button.disabled = true;
+          status.className = 'contact-form__status';
+          status.textContent = 'Wird gesendet …';
+          try {
+            const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              const fieldError = Object.values(data.fields ?? {})[0] as string | undefined;
+              throw new Error(fieldError ?? data.error ?? '');
+            }
+            form.reset();
+            status.classList.add('is-ok');
+            status.textContent = data.message;
+          } catch (err) {
+            status.classList.add('is-error');
+            status.textContent = (err as Error).message || 'Die Nachricht konnte nicht gesendet werden. Bitte schreiben Sie uns eine E-Mail.';
+          } finally {
+            button.disabled = false;
+          }
+        });
+      }
     </script>
   </body>
 </html>

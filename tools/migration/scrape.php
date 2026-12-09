@@ -19,6 +19,7 @@ require __DIR__ . '/../../backend/vendor/autoload.php';
 use Bbs\Db;
 use Bbs\Generator;
 use Bbs\Paths;
+use Bbs\Settings;
 use Bbs\Text;
 
 const OLD_HOST = 'https://www.bbs-international.com';
@@ -166,10 +167,12 @@ final class Scraper
         $pdo->exec('DELETE FROM news');
         $pdo->exec('UPDATE pages SET parent_id = NULL');
         $pdo->exec('DELETE FROM pages');
-        $pdo->exec('DELETE FROM events');
+        $pdo->exec('DELETE FROM projects');
+        $pdo->exec('DELETE FROM locations');
         $this->insertTree($plan, null);
         $this->insertNews($news);
         $this->assignImages();
+        $this->convertTypes();
         $pdo->commit();
 
         $this->writeRedirects();
@@ -392,6 +395,112 @@ final class Scraper
                 $this->nodeRedirects[$page['node']] = $item['path'];
             }
             $this->insertTree($item['children'], $id);
+        }
+    }
+
+    // ----------------------------------------------------- references, contact
+
+    /**
+     * On the old site references and locations were plain pages. They become
+     * their own content types:
+     * - hidden pages below /referenzen/ -> projects (image from the old
+     *   overview table; the overview itself is generated from now on),
+     * - sub pages of /kontakt/ -> locations (address lines parsed from the text).
+     */
+    private function convertTypes(): void
+    {
+        $refId = $this->pathIds['/referenzen/'] ?? null;
+        if ($refId !== null) {
+            $images = $this->overviewImages((string) Db::one('SELECT body FROM pages WHERE id = ?', [$refId])['body']);
+            $rows = Db::all("SELECT * FROM pages WHERE parent_id = ? AND menu = 'none' ORDER BY sort", [$refId]);
+            $order = array_flip(array_keys($images));
+            usort($rows, static fn(array $a, array $b): int =>
+                ($order['/referenzen/' . $a['slug'] . '/'] ?? 999) <=> ($order['/referenzen/' . $b['slug'] . '/'] ?? 999));
+            $insert = Db::pdo()->prepare('INSERT INTO projects (sort, slug, title, teaser, image, body) VALUES (?, ?, ?, ?, ?, ?)');
+            foreach ($rows as $i => $p) {
+                $image = $images['/referenzen/' . $p['slug'] . '/'] ?? '';
+                $insert->execute([($i + 1) * 10, $p['slug'], $p['title'], $p['teaser'], $image, $p['body']]);
+                Db::run('DELETE FROM pages WHERE id = ?', [$p['id']]);
+            }
+            if ($rows !== []) {
+                // The hand-made card table is replaced by the generated list.
+                Db::run("UPDATE pages SET body = '' WHERE id = ?", [$refId]);
+            }
+            Settings::set('projects_page', (string) $refId);
+        }
+
+        $contactId = $this->pathIds['/kontakt/'] ?? null;
+        if ($contactId !== null) {
+            $rows = Db::all('SELECT * FROM pages WHERE parent_id = ? ORDER BY sort', [$contactId]);
+            $insert = Db::pdo()->prepare('INSERT INTO locations (sort, name, person, address, phone, fax, note) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            foreach ($rows as $i => $p) {
+                $l = $this->parseLocation((string) $p['body']);
+                $insert->execute([($i + 1) * 10, $p['title'], $l['person'], $l['address'], $l['phone'], $l['fax'], $l['note']]);
+                Db::run('DELETE FROM pages WHERE id = ?', [$p['id']]);
+                $this->remapRedirects('/kontakt/' . $p['slug'] . '/', '/kontakt/');
+            }
+            if ($rows !== []) {
+                Db::run("UPDATE pages SET title = 'Kontakt', menu_title = NULL, body = '', teaser = '' WHERE id = ?", [$contactId]);
+            }
+            Settings::set('contact_page', (string) $contactId);
+        }
+    }
+
+    /** @return array<string, string> reference path -> image URL, in the order of the old overview */
+    private function overviewImages(string $html): array
+    {
+        $out = [];
+        foreach ($this->dom($html)->querySelectorAll('td') as $td) {
+            $link = $td->querySelector('a[href^="/referenzen/"]');
+            if ($link === null) {
+                continue;
+            }
+            $img = $td->querySelector('img');
+            $out[(string) $link->getAttribute('href')] = $img !== null ? (string) $img->getAttribute('src') : '';
+        }
+        return $out;
+    }
+
+    /** @return array{person: string, address: string, phone: string, fax: string, note: string} */
+    private function parseLocation(string $html): array
+    {
+        $text = (string) preg_replace('~<br\s*/?>|</p>|</h\d>~i', "\n", $html);
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $l = ['person' => '', 'address' => [], 'phone' => '', 'fax' => '', 'note' => []];
+        $afterPhone = false;
+        foreach (preg_split('/\n/', $text) as $line) {
+            $line = trim((string) preg_replace('/\s+/u', ' ', $line));
+            if ($line === '' || $line === 'Unser Standort') {
+                continue;
+            }
+            if (preg_match('/^(?:Leitung|GF)\b:?\s*(.+)$/u', $line, $m)) {
+                $l['person'] = $m[1];
+            } elseif (preg_match('/^(?:Telefax|Fax)\b:?\s*(.+)$/iu', $line, $m)) {
+                $l['fax'] = $m[1];
+            } elseif (preg_match('/^(?:Fon|Telefon|Tel\.?)\b:?\s*(.+)$/iu', $line, $m)) {
+                $l['phone'] = $m[1];
+                $afterPhone = true;
+            } elseif ($afterPhone) {
+                $l['note'][] = $line; // e.g. the Chinese address of the Shanghai office
+            } else {
+                $l['address'][] = $line;
+            }
+        }
+        return ['person' => $l['person'], 'address' => implode("\n", $l['address']), 'phone' => $l['phone'],
+                'fax' => $l['fax'], 'note' => implode("\n", $l['note'])];
+    }
+
+    private function remapRedirects(string $from, string $to): void
+    {
+        foreach ($this->redirects as $old => $new) {
+            if (str_starts_with($new, $from)) {
+                $this->redirects[$old] = $to;
+            }
+        }
+        foreach ($this->nodeRedirects as $nid => $new) {
+            if (str_starts_with($new, $from)) {
+                $this->nodeRedirects[$nid] = $to;
+            }
         }
     }
 
@@ -681,12 +790,26 @@ final class Scraper
         $lines[] = 'RewriteRule ^(de|en|zh-hans)/?$ / [R=301,L]';
         ksort($this->redirects);
         foreach ($this->redirects as $old => $new) {
+            if (strcasecmp(trim($old, '/'), trim($new, '/')) === 0) {
+                // Only the case differs (/Referenzen -> /referenzen/): match case-sensitively,
+                // otherwise the rule would also catch the new address and redirect to itself.
+                if (trim($old, '/') !== trim($new, '/')) {
+                    $lines[] = 'RewriteRule ^' . preg_quote(trim($old, '/'), '~') . "/?\$ $new [R=301,L]";
+                }
+                continue;
+            }
             $pattern = preg_quote(ltrim($old, '/'), '~');
             $pattern = str_replace(' ', '\ ', $pattern);
             $lines[] = "RewriteRule ^$pattern/?$ $new [R=301,L,NC]";
             // Old menu also used paths without the language prefix.
             if (str_starts_with($old, '/de/')) {
-                $lines[] = 'RewriteRule ^' . str_replace(' ', '\ ', preg_quote(substr($old, 4), '~')) . "/?$ $new [R=301,L,NC]";
+                $short = substr($old, 4);
+                if (strcasecmp(trim($short, '/'), trim($new, '/')) !== 0) {
+                    $lines[] = 'RewriteRule ^' . str_replace(' ', '\ ', preg_quote(substr($old, 4), '~')) . "/?$ $new [R=301,L,NC]";
+                } elseif (trim($short, '/') !== trim($new, '/')) {
+                    // Only the case differs: case-sensitive, so the new address is not caught.
+                    $lines[] = 'RewriteRule ^' . preg_quote(trim($short, '/'), '~') . "/?\$ $new [R=301,L]";
+                }
             }
         }
         ksort($this->nodeRedirects);
