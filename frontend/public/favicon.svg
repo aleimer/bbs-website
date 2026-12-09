@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88" role="img" aria-label="BBS">
+  <!-- Redrawn from the old 88x88 JPG logo. Replace with the original vector file if available. -->
+  <rect width="30" height="88" fill="#ff0188"/>
+  <rect x="32" width="56" height="88" fill="#949381"/>
+  <path d="M33.5 1.5H88V74A61 74 0 0 1 33.5 33.3Z" fill="#fff"/>
+</svg>

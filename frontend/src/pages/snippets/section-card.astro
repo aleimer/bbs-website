@@ -1,0 +1,10 @@
+---
+import V from '../../components/V.astro';
+---
+<a class="card" href="{{url}}">
+  <V k="image" raw />
+  <div class="card__body">
+    <h3 class="card__title"><V k="title" /></h3>
+    <p class="card__text"><V k="teaser" /></p>
+  </div>
+</a>

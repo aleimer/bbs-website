@@ -1,0 +1,17 @@
+# Dependencies
+backend/vendor/
+frontend/node_modules/
+
+# Build output (frontend build -> templates + assets)
+frontend/dist/
+frontend/.astro/
+backend/templates/
+
+# public/ is mostly generated: keep only hand-written files
+public/*
+!public/.htaccess
+!public/admin/
+
+# Content & runtime data (lives on the server, not in git)
+data/*
+!data/.gitkeep

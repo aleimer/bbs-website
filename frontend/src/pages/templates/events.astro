@@ -1,0 +1,13 @@
+---
+import Base from '../../layouts/Base.astro';
+import V from '../../components/V.astro';
+---
+<Base>
+  <div class="container container--narrow section">
+    <h1>Veranstaltungen</h1>
+    <h2>Kommende Termine</h2>
+    <ul class="event-list"><V k="upcoming" raw /></ul>
+    <h2>Vergangene Termine</h2>
+    <ul class="event-list event-list--past"><V k="past" raw /></ul>
+  </div>
+</Base>

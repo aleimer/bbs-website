@@ -1,0 +1,15 @@
+---
+import Base from '../../layouts/Base.astro';
+import V from '../../components/V.astro';
+---
+<Base>
+  <div class="container page-layout">
+    <aside class="subnav" aria-label="Bereichsnavigation"><V k="subnav" raw /></aside>
+    <article class="content">
+      <nav class="breadcrumbs" aria-label="Brotkrumen"><V k="breadcrumbs" raw /></nav>
+      <h1><V k="title" /></h1>
+      <V k="image" raw />
+      <div class="prose"><V k="body" raw /></div>
+    </article>
+  </div>
+</Base>

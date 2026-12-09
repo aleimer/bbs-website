@@ -1,0 +1,35 @@
+---
+import Base from '../../layouts/Base.astro';
+import V from '../../components/V.astro';
+---
+<Base>
+  <section class="hero">
+    <div class="container hero__inner">
+      <div class="prose prose--hero"><V k="intro" raw /></div>
+      <div class="hero__media"><V k="hero_image" raw /></div>
+    </div>
+  </section>
+
+  <section class="section container">
+    <h2 class="section__title">Unsere Bereiche</h2>
+    <div class="card-grid"><V k="sections" raw /></div>
+  </section>
+
+  <section class="section section--alt">
+    <div class="container">
+      <div class="section__head">
+        <h2 class="section__title">Aktuelles</h2>
+        <a class="more-link" href="/aktuelles/">Alle Meldungen</a>
+      </div>
+      <div class="news-grid"><V k="latest_news" raw /></div>
+    </div>
+  </section>
+
+  <section class="section container">
+    <div class="section__head">
+      <h2 class="section__title">Termine</h2>
+      <a class="more-link" href="/veranstaltungen/">Alle Veranstaltungen</a>
+    </div>
+    <ul class="event-list"><V k="upcoming_events" raw /></ul>
+  </section>
+</Base>

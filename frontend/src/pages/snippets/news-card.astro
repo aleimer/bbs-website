@@ -1,0 +1,11 @@
+---
+import V from '../../components/V.astro';
+---
+<article class="news-card">
+  <V k="image" raw />
+  <div class="news-card__body">
+    <time class="meta" datetime="{{date_iso}}"><V k="date" /></time>
+    <h3 class="news-card__title"><a href="{{url}}"><V k="title" /></a></h3>
+    <p><V k="teaser" /></p>
+  </div>
+</article>

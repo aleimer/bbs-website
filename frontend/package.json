@@ -1,0 +1,14 @@
+{
+  "name": "bbs-website-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --host 0.0.0.0",
+    "build": "astro build && node scripts/export-templates.mjs"
+  },
+  "dependencies": {
+    "@astrojs/vue": "^7.1.6",
+    "astro": "^7.4.14",
+    "vue": "^3.5.47"
+  }
+}

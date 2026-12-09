@@ -1,0 +1,17 @@
+{
+    "name": "bbs/website-backend",
+    "description": "Admin API and static page generator for the BBS website",
+    "type": "project",
+    "require": {
+        "php": ">=8.4",
+        "slim/psr7": "^1",
+        "slim/slim": "^4"
+    },
+    "config": {
+        "platform": { "php": "8.4.0" },
+        "sort-packages": true
+    },
+    "autoload": {
+        "psr-4": { "Bbs\\": "src/" }
+    }
+}

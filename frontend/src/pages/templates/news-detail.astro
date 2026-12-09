@@ -1,0 +1,13 @@
+---
+import Base from '../../layouts/Base.astro';
+import V from '../../components/V.astro';
+---
+<Base>
+  <article class="container container--narrow section">
+    <a class="back-link" href="/aktuelles/">Alle Meldungen</a>
+    <time class="meta" datetime="{{date_iso}}"><V k="date" /></time>
+    <h1><V k="title" /></h1>
+    <V k="image" raw />
+    <div class="prose"><V k="body" raw /></div>
+  </article>
+</Base>

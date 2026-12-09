@@ -1,0 +1,12 @@
+---
+/**
+ * Placeholder for content filled in by the PHP generator.
+ *   <V k="title" />           -> {{title}}    (text, HTML-escaped by PHP)
+ *   <V k="body" raw />        -> {{{body}}}   (HTML, inserted as-is)
+ * In attributes just write the token directly: href="{{url}}".
+ */
+interface Props { k: string; raw?: boolean }
+const { k, raw = false } = Astro.props;
+const token = raw ? `{{{${k}}}}` : `{{${k}}}`;
+---
+<Fragment set:html={token} />

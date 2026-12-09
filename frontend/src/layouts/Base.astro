@@ -1,0 +1,49 @@
+---
+import V from '../components/V.astro';
+import '../styles/global.css';
+---
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><V k="page_title" /></title>
+    <meta name="description" content="{{meta_description}}" />
+    <link rel="canonical" href="{{canonical}}" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Zum Inhalt springen</a>
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <a class="logo" href="/" aria-label="BBS – Startseite">
+          <img class="logo__mark" src="/logo.svg" alt="" width="44" height="44" /><span class="logo__name">BBS</span>
+          <span class="logo__text">Bauphysik · Prüfung · Beratung</span>
+        </a>
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav">
+          <span class="nav-toggle__bar"></span><span class="visually-hidden">Menü</span>
+        </button>
+        <nav id="main-nav" class="main-nav" aria-label="Hauptmenü"><V k="menu" raw /></nav>
+      </div>
+    </header>
+
+    <main id="main"><slot /></main>
+
+    <footer class="site-footer">
+      <div class="container site-footer__inner">
+        <p>© <V k="year" /> BBS</p>
+        <nav aria-label="Rechtliches"><V k="footer_menu" raw /></nav>
+      </div>
+    </footer>
+
+    <script>
+      const toggle = document.querySelector('.nav-toggle');
+      const nav = document.getElementById('main-nav');
+      toggle?.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') === 'true';
+        toggle.setAttribute('aria-expanded', String(!open));
+        nav?.classList.toggle('is-open', !open);
+      });
+    </script>
+  </body>
+</html>
