@@ -3,18 +3,25 @@ services:
   web:
     build: docker/php
     ports:
-      - "8080:80"
+      - "8080:8080"
     volumes:
       - .:/var/www/site
 
-  # Tooling only (Astro build). Usage: docker compose run --rm node npm run build
+  # Tooling only (Node). Usage:
+  #   docker compose run --rm node npm run build                  # website templates (frontend/)
+  #   docker compose run --rm -w /app/admin node npm run build    # admin app (admin/)
   node:
     image: node:24-bookworm-slim
+    user: "33:33"            # same user as the web container (www-data)
+    environment:
+      HOME: /tmp
     profiles: ["tools"]
     working_dir: /app/frontend
     volumes:
       - .:/app
       - frontend_node_modules:/app/frontend/node_modules
+      - admin_node_modules:/app/admin/node_modules
 
 volumes:
   frontend_node_modules:
+  admin_node_modules:

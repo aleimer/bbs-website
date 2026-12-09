@@ -1,16 +1,24 @@
 # Dependencies
 backend/vendor/
 frontend/node_modules/
+admin/node_modules/
 
-# Build output (frontend build -> templates + assets)
+# Build output
 frontend/dist/
 frontend/.astro/
 backend/templates/
+admin/dist/
 
 # public/ is mostly generated: keep only hand-written files
 public/*
 !public/.htaccess
 !public/admin/
+public/admin/*
+!public/admin/.htaccess
+!public/admin/api/
+!public/uploads/
+public/uploads/*
+!public/uploads/.htaccess
 
 # Content & runtime data (lives on the server, not in git)
 data/*

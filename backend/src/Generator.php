@@ -34,7 +34,7 @@ final class Generator
     /** @return array{files: int, removed: int, ms: int} */
     public static function rebuild(): array
     {
-        $lock = fopen(Paths::data() . '/rebuild.lock', 'c');
+        $lock = @fopen(Paths::data() . '/rebuild.lock', 'c');
         if ($lock === false || !flock($lock, LOCK_EX)) {
             throw new \RuntimeException('Could not acquire rebuild lock');
         }
