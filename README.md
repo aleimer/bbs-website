@@ -27,3 +27,17 @@ docker compose exec web php tools/migration/scrape.php            # re-import ol
 
 Placeholders in Astro templates: `<V k="title" />` → `{{title}}` (escaped text),
 `<V k="body" raw />` → `{{{body}}}` (HTML). See `frontend/src/components/V.astro`.
+
+## Preview on GitHub Pages
+
+A read-only copy of the generated site can be published for review:
+
+```bash
+bash tools/preview/publish.sh
+```
+
+It regenerates the pages, rewrites links to the `/bbs-website/` sub-path, marks every page
+`noindex`, and force-pushes the result to the `gh-pages` branch.
+Preview URL: https://aleimer.github.io/bbs-website/
+
+The admin is not part of the preview (GitHub Pages cannot run PHP).
